@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "onebody",
+  "version": "1.3.0",
+  "name": "One Body",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.onebody.OneBody"],
+    "client": ["dev.onebody.OneBodyClient"]
+  },
+  "mixins": ["onebody.mixins.json"],
+  "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.0", "fabric-api": "*", "java": ">=21" }
+}
