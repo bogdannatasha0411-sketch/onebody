@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.onebody.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["KeyBindingAccessor", "EntityLookMixin", "MouseMixin"],
+  "client": ["KeyBindingAccessor", "EntityLookMixin", "MouseMixin", "MouseAccessor", "HandledScreenAccessor", "ScreenMixin", "KeyBindingMixin", "SkinMixin"],
   "injectors": { "defaultRequire": 1 }
 }

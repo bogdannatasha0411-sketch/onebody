@@ -19,4 +19,15 @@ public class MouseMixin {
         if (OneBodyClient.state == 2 && owns) OneBodyClient.scroll += vertical;
         ci.cancel();
     }
+
+    // Пока мышка у друга, своя мышь тела в меню не двигается и не кликает
+    @Inject(method = "onCursorPos", at = @At("HEAD"), cancellable = true)
+    private void onebody$move(long window, double x, double y, CallbackInfo ci) {
+        if (OneBodyClient.foreignMouse()) ci.cancel();
+    }
+
+    @Inject(method = "onMouseButton", at = @At("HEAD"), cancellable = true)
+    private void onebody$button(long window, int button, int action, int mods, CallbackInfo ci) {
+        if (OneBodyClient.foreignMouse()) ci.cancel();
+    }
 }

@@ -30,6 +30,28 @@ public class OneBody implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(Payloads.Input.ID, Payloads.Input.CODEC);
         PayloadTypeRegistry.playS2C().register(Payloads.Role.ID, Payloads.Role.CODEC);
 
+        PayloadTypeRegistry.playS2C().register(Payloads.Skin.ID, Payloads.Skin.CODEC);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sender.sendPacket(skin()));
+
+        PayloadTypeRegistry.playC2S().register(Payloads.Look.ID, Payloads.Look.CODEC);
+        PayloadTypeRegistry.playS2C().register(Payloads.Look.ID, Payloads.Look.CODEC);
+        PayloadTypeRegistry.playC2S().register(Payloads.Cursor.ID, Payloads.Cursor.CODEC);
+        PayloadTypeRegistry.playS2C().register(Payloads.Cursor.ID, Payloads.Cursor.CODEC);
+        PayloadTypeRegistry.playC2S().register(View.ID, View.CODEC);
+        PayloadTypeRegistry.playS2C().register(View.ID, View.CODEC);
+
+        ServerPlayNetworking.registerGlobalReceiver(Payloads.Look.ID, (payload, context) ->
+                toBody(context.player(), Control.LOOK, payload));
+        ServerPlayNetworking.registerGlobalReceiver(Payloads.Cursor.ID, (payload, context) ->
+                toBody(context.player(), Control.CLICK, payload));
+        ServerPlayNetworking.registerGlobalReceiver(View.ID, (payload, context) -> {
+            if (indexOf(context.player().getUuid()) != 0) return;
+            for (int i = 1; i < team.length; i++) {
+                ServerPlayerEntity p = context.player().server.getPlayerManager().getPlayer(team[i]);
+                if (p != null) ServerPlayNetworking.send(p, payload);
+            }
+        });
+
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> {
             var give = literal("give");
             for (Control c : Control.values()) {
@@ -70,11 +92,8 @@ public class OneBody implements ModInitializer {
             masks[i] = payload.mask();
             int mask = 0;
             for (Control c : Control.values()) mask |= masks[owner[c.ordinal()]] & c.mask;
-            boolean look = owner[Control.LOOK.ordinal()] == i;
-            boolean click = owner[Control.CLICK.ordinal()] == i;
             ServerPlayerEntity body = context.player().server.getPlayerManager().getPlayer(team[0]);
-            if (body != null) ServerPlayNetworking.send(body, new Payloads.Input(mask,
-                    look ? payload.yaw() : 0, look ? payload.pitch() : 0, click ? payload.scroll() : 0));
+            if (body != null) ServerPlayNetworking.send(body, new Payloads.Input(mask, 0, 0, 0));
         });
 
         // Шифт или клик не должны выкидывать наблюдателя из головы
@@ -97,6 +116,13 @@ public class OneBody implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(OneBody::stop);
     }
 
+    private static void toBody(ServerPlayerEntity from, Control control, net.minecraft.network.packet.CustomPayload payload) {
+        int i = indexOf(from.getUuid());
+        if (i <= 0 || owner[control.ordinal()] != i) return;
+        ServerPlayerEntity body = from.server.getPlayerManager().getPlayer(team[0]);
+        if (body != null) ServerPlayNetworking.send(body, payload);
+    }
+
     private static int indexOf(UUID id) {
         if (team != null) for (int i = 0; i < team.length; i++) if (team[i].equals(id)) return i;
         return -1;
@@ -114,18 +140,34 @@ public class OneBody implements ModInitializer {
                 players[i].setCameraEntity(players[0]);
             }
         }
-        // По умолчанию: первый - мышь, второй - ходьба, третий - все остальные кнопки
+        // По умолчанию: первый - мышь, второй - ходьба и прыжок, третий - все остальные кнопки
         int third = players.length - 1;
         owner[Control.LOOK.ordinal()] = 0;
         owner[Control.CLICK.ordinal()] = 0;
         owner[Control.WALK.ordinal()] = 1;
-        owner[Control.JUMP.ordinal()] = third;
+        owner[Control.JUMP.ordinal()] = 1;
         owner[Control.KEYS.ordinal()] = third;
         sync(server);
         return 1;
     }
 
+    /** Чей скин где: голова - у кого обзор, тело и руки - у кого E/Q/F, ноги - у кого ходьба */
+    private static Payloads.Skin skin() {
+        if (team == null) {
+            UUID none = new UUID(0, 0);
+            return new Payloads.Skin(false, none, none, none, none);
+        }
+        return new Payloads.Skin(true, team[0], team[owner[Control.LOOK.ordinal()]],
+                team[owner[Control.KEYS.ordinal()]], team[owner[Control.WALK.ordinal()]]);
+    }
+
+    private static void sendSkin(MinecraftServer server) {
+        Payloads.Skin skin = skin();
+        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) ServerPlayNetworking.send(p, skin);
+    }
+
     private static void sync(MinecraftServer server) {
+        sendSkin(server);
         java.util.Arrays.fill(masks, 0);
         for (int i = 0; i < team.length; i++) {
             ServerPlayerEntity p = server.getPlayerManager().getPlayer(team[i]);
@@ -149,5 +191,6 @@ public class OneBody implements ModInitializer {
         }
         team = null;
         java.util.Arrays.fill(masks, 0);
+        sendSkin(server);
     }
 }
